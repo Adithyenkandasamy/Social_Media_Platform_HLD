@@ -1,7 +1,10 @@
 """Tests for FastAPI application factory and lifespan management."""
 
+from unittest.mock import AsyncMock, patch
+
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+import pytest
 
 from app.core.config import Settings
 from app.core.lifecycle import lifespan
@@ -34,12 +37,51 @@ def test_create_app_hides_docs_in_production() -> None:
     assert prod_app.openapi_url is None
 
 
-async def test_lifespan_initializes_and_cleans_up(app: FastAPI) -> None:
-    """Verify lifespan sets dependency readiness flags during startup."""
-    async with lifespan(app):
-        assert app.state.database_configured is False
-        assert app.state.redis_configured is False
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
-            response = await ac.get("/health/live")
-            assert response.status_code == 200
+async def test_lifespan_initializes_and_cleans_up_resources(app: FastAPI) -> None:
+    """Verify lifespan initializes DB/Redis on startup and disposes on shutdown."""
+    with (
+        patch(
+            "app.core.lifecycle.check_database_health",
+            new=AsyncMock(return_value=True),
+        ),
+        patch(
+            "app.core.lifecycle.check_redis_health",
+            new=AsyncMock(return_value=True),
+        ),
+    ):
+        async with lifespan(app):
+            assert app.state.db_engine is not None
+            assert app.state.db_session_factory is not None
+            assert app.state.redis_client is not None
+            assert app.state.redis_pool is not None
+
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+                response = await ac.get("/health/live")
+                assert response.status_code == 200
+
+    assert app.state.db_engine is None
+    assert app.state.db_session_factory is None
+    assert app.state.redis_client is None
+    assert app.state.redis_pool is None
+
+
+async def test_lifespan_cleans_up_on_partial_startup_failure(app: FastAPI) -> None:
+    """Verify resources are disposed even if startup connectivity check fails."""
+    with (
+        patch(
+            "app.core.lifecycle.check_database_health",
+            new=AsyncMock(return_value=True),
+        ),
+        patch(
+            "app.core.lifecycle.check_redis_health",
+            new=AsyncMock(return_value=False),
+        ),
+    ):
+        with pytest.raises(RuntimeError, match="Redis connectivity check failed"):
+            async with lifespan(app):
+                pass
+
+    assert app.state.db_engine is None
+    assert app.state.redis_client is None
+    assert app.state.redis_pool is None

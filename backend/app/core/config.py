@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "devsocial_db"
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
+    DB_POOL_SIZE: int = Field(default=10, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=20, ge=0, le=100)
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1, le=300)
+    DB_POOL_RECYCLE: int = Field(default=1800, ge=60, le=86400)
+    DB_POOL_PRE_PING: bool = True
+    DB_ECHO: bool = False
 
     # Redis
     REDIS_URL: SecretStr | None = None
@@ -52,6 +58,9 @@ class Settings(BaseSettings):
     REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
     REDIS_PASSWORD: SecretStr | None = None
     REDIS_DB: int = Field(default=0, ge=0, le=15)
+    REDIS_MAX_CONNECTIONS: int = Field(default=20, ge=1, le=200)
+    REDIS_SOCKET_TIMEOUT: float = Field(default=5.0, ge=0.5, le=60.0)
+    REDIS_SOCKET_CONNECT_TIMEOUT: float = Field(default=5.0, ge=0.5, le=60.0)
 
     # JWT Placeholders (Auth module implemented in Phase 5)
     JWT_SECRET_KEY: SecretStr | None = None
