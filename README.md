@@ -34,9 +34,7 @@ The backend is structured as a **modular monolith** with strict layer separation
 ├── README.md                   # Project documentation
 ├── .env.example                # Environment variable template
 ├── .gitignore                  # Git ignore rules
-├── docker-compose.yml          # Base Docker Compose service definitions
-├── docker-compose.dev.yml      # Development overrides (hot-reload, local ports)
-├── docker-compose.prod.yml     # Production overrides (hardened, no DB/Redis port exposure)
+├── docker-compose.yml          # Docker Compose service definitions
 ├── backend/
 │   ├── Dockerfile              # Multi-stage backend Dockerfile (dev & prod)
 │   ├── .dockerignore
@@ -84,31 +82,21 @@ Copy `.env.example` to `.env` and fill in secure values:
 cp .env.example .env
 ```
 
-### 2. Development Mode
-
-Starts `postgres`, `redis`, `backend` (with hot-reload), and `frontend` (with dev server):
+### 2. Start Services
 
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Start all services
+docker-compose up --build
+
+# Or start only PostgreSQL and Redis (e.g., when running backend locally via uv)
+docker-compose up -d postgres redis
 ```
 
-### 3. Production Mode
-
-Starts all services using production targets, `unless-stopped` restart policies, and internal-only networking for `postgres` and `redis`:
+### 3. Inspect & Validate
 
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-```
-
-### 4. Inspect & Validate
-
-```bash
-# Validate merged compose configuration
-docker-compose -f docker-compose.yml -f docker-compose.dev.yml config
-docker-compose -f docker-compose.yml -f docker-compose.prod.yml config
-
-# Check service status and health
-docker-compose -f docker-compose.yml -f docker-compose.dev.yml ps
+docker-compose config
+docker-compose ps
 ```
 
 ---
