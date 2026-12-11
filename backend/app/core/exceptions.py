@@ -87,6 +87,23 @@ class ConflictError(AppError):
         )
 
 
+class TooManyRequestsError(AppError):
+    """Raised when a client exceeds rate limits."""
+
+    def __init__(
+        self,
+        message: str = "Too many requests",
+        *,
+        retry_after: int | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            error_code="rate_limit_exceeded",
+        )
+        self.retry_after = retry_after
+
+
 class ServiceUnavailableError(AppError):
     """Raised when a required downstream dependency is unavailable."""
 
@@ -117,6 +134,9 @@ def _build_error_payload(
 
 async def _app_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
+    headers: dict[str, str] | None = None
+    if isinstance(exc, TooManyRequestsError) and exc.retry_after is not None:
+        headers = {"Retry-After": str(exc.retry_after)}
     return JSONResponse(
         status_code=exc.status_code,
         content=_build_error_payload(
@@ -124,6 +144,7 @@ async def _app_error_handler(_request: Request, exc: Exception) -> JSONResponse:
             message=exc.message,
             details=exc.details,
         ),
+        headers=headers,
     )
 
 

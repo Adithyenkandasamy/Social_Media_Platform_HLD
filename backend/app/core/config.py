@@ -62,11 +62,34 @@ class Settings(BaseSettings):
     REDIS_SOCKET_TIMEOUT: float = Field(default=5.0, ge=0.5, le=60.0)
     REDIS_SOCKET_CONNECT_TIMEOUT: float = Field(default=5.0, ge=0.5, le=60.0)
 
-    # JWT Placeholders (Auth module implemented in Phase 5)
+    # JWT & Auth Tokens
     JWT_SECRET_KEY: SecretStr | None = None
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1, le=1440)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
+    EMAIL_VERIFY_TOKEN_EXPIRE_SECONDS: int = Field(default=86400, ge=60, le=604800)
+    PASSWORD_RESET_TOKEN_EXPIRE_SECONDS: int = Field(default=3600, ge=60, le=86400)
+
+    # Cookie & CSRF Transport
+    REFRESH_COOKIE_NAME: str = "refresh_token"
+    REFRESH_COOKIE_PATH: str = "/api/v1/auth"
+    REFRESH_COOKIE_DOMAIN: str | None = None
+    REFRESH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    REFRESH_COOKIE_SECURE: bool | None = None
+    CSRF_COOKIE_NAME: str = "csrf_token"
+
+    # Rate Limiting
+    TRUST_PROXY_HEADERS: bool = False
+    RATE_LIMIT_REGISTER_LIMIT: int = Field(default=5, ge=1)
+    RATE_LIMIT_REGISTER_WINDOW: int = Field(default=300, ge=1)
+    RATE_LIMIT_LOGIN_LIMIT: int = Field(default=10, ge=1)
+    RATE_LIMIT_LOGIN_WINDOW: int = Field(default=300, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_LIMIT: int = Field(default=3, ge=1)
+    RATE_LIMIT_FORGOT_PASSWORD_WINDOW: int = Field(default=300, ge=1)
+    RATE_LIMIT_RESET_PASSWORD_LIMIT: int = Field(default=5, ge=1)
+    RATE_LIMIT_RESET_PASSWORD_WINDOW: int = Field(default=300, ge=1)
+    RATE_LIMIT_VERIFY_EMAIL_LIMIT: int = Field(default=10, ge=1)
+    RATE_LIMIT_VERIFY_EMAIL_WINDOW: int = Field(default=300, ge=1)
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -136,6 +159,28 @@ class Settings(BaseSettings):
 
     @property
     def effective_redis_url(self) -> str:
+        """Return the configured Redis connection URL."""
+        if self.REDIS_URL is not None:
+            return self.REDIS_URL.get_secret_value()
+        password = self.REDIS_PASSWORD.get_secret_value() if self.REDIS_PASSWORD else ""
+        auth = f":{password}@" if password else ""
+        return f"redis://{auth}{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+
+    @property
+    def effective_jwt_secret(self) -> str:
+        """Return the JWT signing secret (dev-only fallback when unset outside prod)."""
+        if self.JWT_SECRET_KEY is not None:
+            return self.JWT_SECRET_KEY.get_secret_value()
+        if self.ENVIRONMENT == "production":
+            raise ValueError("JWT_SECRET_KEY must be set in production.")
+        return "dev-only-insecure-jwt-secret-key-do-not-use-in-prod"
+
+    @property
+    def effective_cookie_secure(self) -> bool:
+        """Return whether auth cookies must have the Secure flag."""
+        if self.REFRESH_COOKIE_SECURE is not None:
+            return self.REFRESH_COOKIE_SECURE
+        return self.ENVIRONMENT == "production"
         """Return the configured Redis connection URL."""
         if self.REDIS_URL is not None:
             return self.REDIS_URL.get_secret_value()
