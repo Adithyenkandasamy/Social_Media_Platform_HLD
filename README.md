@@ -1,1 +1,164 @@
-# Social_Media_Platform_HLD
+# Developer Social Networking Platform
+
+A production-oriented, developer-focused social networking platform combining Instagram-style visual content sharing with Twitter-style text-based interactions.
+
+---
+
+## Tech Stack
+
+- **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.0 (asyncpg), Alembic, HTTPX, Pytest, Ruff, MyPy
+- **Frontend:** Next.js, TypeScript, Tailwind CSS
+- **Data & Caching:** PostgreSQL 16, Redis 7
+- **Infrastructure:** Docker, Docker Compose
+
+---
+
+## Architecture
+
+The backend is structured as a **modular monolith** with strict layer separation:
+
+1. **API Layer** (`backend/app/api/`) — HTTP routing, request validation, auth dependencies
+2. **Service Layer** (`backend/app/services/`) — Business logic and transaction orchestration
+3. **Repository Layer** (`backend/app/repositories/`) — Async SQLAlchemy database queries
+4. **Domain / Model Layer** (`backend/app/models/`, `backend/app/schemas/`) — ORM models and Pydantic v2 contracts
+5. **Infrastructure Layer** (`backend/app/infrastructure/`, `backend/app/core/`) — DB/Redis clients, config, security
+
+---
+
+## Project Structure
+
+```text
+.
+├── AGENTS.md                   # Project-wide AI & contributor engineering rules
+├── SKILLS.md                   # Reusable engineering patterns and standards
+├── README.md                   # Project documentation
+├── .env.example                # Environment variable template
+├── .gitignore                  # Git ignore rules
+├── docker-compose.yml          # Base Docker Compose service definitions
+├── docker-compose.dev.yml      # Development overrides (hot-reload, local ports)
+├── docker-compose.prod.yml     # Production overrides (hardened, no DB/Redis port exposure)
+├── backend/
+│   ├── Dockerfile              # Multi-stage backend Dockerfile (dev & prod)
+│   ├── .dockerignore
+│   ├── pyproject.toml          # Python dependencies & tool config (ruff, mypy, pytest)
+│   └── app/
+│       ├── main.py             # ASGI entry point
+│       ├── factory.py          # FastAPI application factory
+│       ├── api/
+│       │   ├── health.py       # /health/live and /health/ready probes
+│       │   └── v1/
+│       │       └── router.py   # Central /api/v1 router
+│       ├── core/
+│       │   ├── config.py       # Pydantic Settings configuration
+│       │   ├── exceptions.py   # Domain exceptions & global handlers
+│       │   ├── lifecycle.py    # FastAPI lifespan startup/shutdown
+│       │   ├── logging.py      # Structured logging + correlation IDs
+│       │   └── middleware.py   # RequestID, Timing, and CORS middleware
+│       ├── infrastructure/     # PostgreSQL & Redis clients
+│       ├── models/             # SQLAlchemy 2.0 ORM models
+│       ├── repositories/       # Data access layer
+│       ├── schemas/            # Pydantic v2 schemas
+│       ├── services/           # Business logic layer
+│       └── tests/              # Pytest test suite
+├── frontend/
+│   ├── Dockerfile              # Multi-stage frontend Dockerfile (dev & prod)
+│   ├── .dockerignore
+│   ├── package.json            # Next.js / TypeScript / Tailwind dependencies
+│   └── src/                    # Frontend application source
+└── docs/                       # Architecture, API, and DB documentation
+```
+
+---
+
+## Docker Setup
+
+### 1. Configure Environment
+
+Copy `.env.example` to `.env` and fill in secure values:
+
+```bash
+cp .env.example .env
+```
+
+### 2. Development Mode
+
+Starts `postgres`, `redis`, `backend` (with hot-reload), and `frontend` (with dev server):
+
+```bash
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+### 3. Production Mode
+
+Starts all services using production targets, `unless-stopped` restart policies, and internal-only networking for `postgres` and `redis`:
+
+```bash
+docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+### 4. Inspect & Validate
+
+```bash
+# Validate merged compose configuration
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml config
+docker-compose -f docker-compose.yml -f docker-compose.prod.yml config
+
+# Check service status and health
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml ps
+```
+
+---
+
+## Backend Development & Testing
+
+### Local Development Server
+
+```bash
+cd backend
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### Environment Configuration
+
+Configuration is managed via `Settings` in `backend/app/core/config.py` using `pydantic-settings`:
+- Reads from environment variables and `.env`.
+- Enforces strict production checks (`DEBUG=False`, non-wildcard `CORS_ORIGINS`, non-placeholder `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, and `REDIS_PASSWORD`).
+- Secrets use `SecretStr` and are never exposed in logs or API responses.
+
+### Running Tests & Quality Checks
+
+```bash
+cd backend
+pytest -v
+ruff check .
+ruff format --check .
+mypy app
+```
+
+### API Documentation & Health Endpoints
+
+When `ENVIRONMENT` is not `production`:
+- **Swagger UI:** `http://localhost:8000/docs`
+- **ReDoc:** `http://localhost:8000/redoc`
+- **OpenAPI JSON:** `http://localhost:8000/api/v1/openapi.json`
+
+Health probes:
+- `GET /health/live` — Process liveness check (`200 OK`).
+- `GET /health/ready` — Dependency readiness check (`503 Service Unavailable` until DB & Redis are integrated).
+
+---
+
+## Development Roadmap
+
+- [x] Phase 1: Project initialization
+- [x] Phase 2: Docker environment
+- [x] Phase 3: Backend foundation
+- [ ] Phase 4: Database integration
+- [ ] Phase 5: Authentication
+- [ ] Phase 6: Developer profiles
+- [ ] Phase 7: Posts (Text, Media, Project)
+- [ ] Phase 8: Social interactions (Follow, Likes, Comments)
+- [ ] Phase 9: Home feed
+- [ ] Phase 10: Remaining MVP modules
+- [ ] Phase 11: Frontend integration
+- [ ] Phase 12: Testing and optimization

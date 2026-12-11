@@ -1,0 +1,141 @@
+"""Centralized application configuration using Pydantic Settings."""
+
+from functools import lru_cache
+from typing import Any, Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PLACEHOLDER_SECRETS = frozenset(
+    {
+        "replace_with_a_secure_random_secret_key",
+        "replace_with_strong_postgres_password",
+        "replace_with_strong_redis_password",
+        "changeme",
+        "secret",
+    }
+)
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Application
+    PROJECT_NAME: str = "Developer Social Networking Platform"
+    APP_VERSION: str = "0.1.0"
+    ENVIRONMENT: Literal["development", "staging", "production", "test"] = "development"
+    DEBUG: bool = False
+    API_V1_PREFIX: str = "/api/v1"
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    # CORS
+    CORS_ORIGINS: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    # Database (PostgreSQL)
+    DATABASE_URL: SecretStr | None = None
+    POSTGRES_USER: str = "devsocial"
+    POSTGRES_PASSWORD: SecretStr | None = None
+    POSTGRES_DB: str = "devsocial_db"
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
+
+    # Redis
+    REDIS_URL: SecretStr | None = None
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
+    REDIS_PASSWORD: SecretStr | None = None
+    REDIS_DB: int = Field(default=0, ge=0, le=15)
+
+    # JWT Placeholders (Auth module implemented in Phase 5)
+    JWT_SECRET_KEY: SecretStr | None = None
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, ge=1, le=1440)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: Any) -> list[str]:
+        """Parse comma-separated CORS origins string or list."""
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        if isinstance(value, list):
+            return [str(origin).strip() for origin in value if str(origin).strip()]
+        raise ValueError("CORS_ORIGINS must be a list or comma-separated string.")
+
+    @field_validator("API_V1_PREFIX")
+    @classmethod
+    def validate_api_prefix(cls, value: str) -> str:
+        """Ensure API prefix starts with '/' and has no trailing slash."""
+        if not value.startswith("/"):
+            raise ValueError("API_V1_PREFIX must start with '/'.")
+        return value.rstrip("/") or "/api/v1"
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        """Enforce strict configuration invariants in production."""
+        if self.ENVIRONMENT != "production":
+            return self
+
+        if self.DEBUG:
+            raise ValueError("DEBUG must be False in production.")
+
+        if not self.CORS_ORIGINS or "*" in self.CORS_ORIGINS:
+            raise ValueError("CORS_ORIGINS must not contain '*' or be empty in production.")
+
+        jwt_secret = self.JWT_SECRET_KEY.get_secret_value() if self.JWT_SECRET_KEY else ""
+        if len(jwt_secret) < 32 or jwt_secret in _PLACEHOLDER_SECRETS:
+            raise ValueError(
+                "JWT_SECRET_KEY must be at least 32 characters and not a placeholder in production."
+            )
+
+        if self.DATABASE_URL is None:
+            pg_pass = (
+                self.POSTGRES_PASSWORD.get_secret_value() if self.POSTGRES_PASSWORD else ""
+            )
+            if not pg_pass or pg_pass in _PLACEHOLDER_SECRETS:
+                raise ValueError(
+                    "DATABASE_URL or a non-placeholder POSTGRES_PASSWORD is required in production."
+                )
+
+        if self.REDIS_URL is None:
+            redis_pass = self.REDIS_PASSWORD.get_secret_value() if self.REDIS_PASSWORD else ""
+            if not redis_pass or redis_pass in _PLACEHOLDER_SECRETS:
+                raise ValueError(
+                    "REDIS_URL or a non-placeholder REDIS_PASSWORD is required in production."
+                )
+
+        return self
+
+    @property
+    def effective_database_url(self) -> str:
+        """Return the configured asyncpg PostgreSQL connection URL."""
+        if self.DATABASE_URL is not None:
+            return self.DATABASE_URL.get_secret_value()
+        password = self.POSTGRES_PASSWORD.get_secret_value() if self.POSTGRES_PASSWORD else ""
+        auth = f"{self.POSTGRES_USER}:{password}" if password else self.POSTGRES_USER
+        return (
+            f"postgresql+asyncpg://{auth}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}"
+            f"/{self.POSTGRES_DB}"
+        )
+
+    @property
+    def effective_redis_url(self) -> str:
+        """Return the configured Redis connection URL."""
+        if self.REDIS_URL is not None:
+            return self.REDIS_URL.get_secret_value()
+        password = self.REDIS_PASSWORD.get_secret_value() if self.REDIS_PASSWORD else ""
+        auth = f":{password}@" if password else ""
+        return f"redis://{auth}{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()
