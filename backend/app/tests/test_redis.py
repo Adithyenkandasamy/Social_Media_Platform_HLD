@@ -78,12 +78,12 @@ async def test_redis_pool_client_init_and_cleanup(test_settings: Settings) -> No
 
 async def test_check_redis_health_success_and_failure() -> None:
     """Verify check_redis_health returns True on PING and False on RedisError."""
-    healthy_client = AsyncMock(spec=Redis)
-    healthy_client.ping.return_value = True
+    healthy_client = MagicMock(spec=Redis)
+    healthy_client.ping = AsyncMock(return_value=True)
     assert await check_redis_health(healthy_client) is True
 
-    failing_client = AsyncMock(spec=Redis)
-    failing_client.ping.side_effect = RedisError("connection refused")
+    failing_client = MagicMock(spec=Redis)
+    failing_client.ping = AsyncMock(side_effect=RedisError("connection refused"))
     assert await check_redis_health(failing_client) is False
 
 
