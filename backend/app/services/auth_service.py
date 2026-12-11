@@ -200,7 +200,11 @@ class AuthService:
             await self._db.commit()
             raise UnauthorizedError("Account is inactive or unavailable.")
 
-        await self._sessions.revoke_session(session, now)
+        claimed = await self._sessions.claim_for_rotation(session.id, now)
+        if not claimed:
+            await self._sessions.revoke_family(session.family_id, now)
+            await self._db.commit()
+            raise UnauthorizedError("Refresh token reuse detected. Session family revoked.")
         new_raw_refresh = generate_opaque_token()
         new_expires_at = now + timedelta(days=self._settings.REFRESH_TOKEN_EXPIRE_DAYS)
         await self._sessions.create(

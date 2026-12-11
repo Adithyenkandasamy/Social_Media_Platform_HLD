@@ -84,6 +84,23 @@ class RefreshSessionRepository:
         refresh_session.revoked_at = revoked_at
         await self._session.flush()
 
+    async def claim_for_rotation(
+        self,
+        session_id: uuid.UUID,
+        revoked_at: datetime,
+    ) -> bool:
+        """Atomically revoke an active session for rotation; return True if claimed."""
+        stmt = (
+            update(RefreshSession)
+            .where(
+                RefreshSession.id == session_id,
+                RefreshSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=revoked_at)
+        )
+        result = await self._session.execute(stmt)
+        return int(result.rowcount or 0) == 1
+
     async def revoke_family(self, family_id: uuid.UUID, revoked_at: datetime) -> int:
         """Revoke all active sessions belonging to a token family."""
         stmt = (

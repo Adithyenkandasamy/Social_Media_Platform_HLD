@@ -161,6 +161,14 @@ alembic downgrade -1
 alembic upgrade head --sql
 ```
 
+### Authentication & Identity Management
+
+- **Transport Strategy:** Short-lived JWT access tokens (`Authorization: Bearer`) + opaque refresh tokens stored in `HttpOnly`, `SameSite=Lax` cookies (`Secure` in production) scoped to `/api/v1/auth`, paired with a double-submit `csrf_token` cookie + `X-CSRF-Token` header for `/refresh` and `/logout`. `AuthService` remains transport-independent so future mobile clients can reuse it.
+- **Password & Token Security:** Argon2id password hashing (`argon2-cffi`); SHA-256 hashed opaque refresh, verification, and password-reset tokens (never stored plaintext).
+- **Refresh Rotation & Reuse Detection:** `POST /api/v1/auth/refresh` atomically claims the session via conditional `UPDATE ... WHERE revoked_at IS NULL` + `SELECT ... FOR UPDATE`. Reuse of a revoked token immediately revokes the entire `family_id`.
+- **Rate Limiting:** Atomic Redis Lua counters (`rl:{scope}:{ip}`) on registration, verification, login, forgot-password, and reset-password, failing securely with HTTP `503` if Redis is unavailable.
+- **Endpoints (`/api/v1/auth`):** `POST /register`, `POST /verify-email`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /sessions`, `DELETE /sessions/{session_id}`, `POST /forgot-password`, `POST /reset-password`.
+
 ### API Documentation & Health Endpoints
 
 When `ENVIRONMENT` is not `production`:
@@ -180,7 +188,7 @@ Health probes:
 - [x] Phase 2: Docker environment
 - [x] Phase 3: Backend foundation
 - [x] Phase 4: Database integration
-- [ ] Phase 5: Authentication
+- [x] Phase 5: Authentication
 - [ ] Phase 6: Developer profiles
 - [ ] Phase 7: Posts (Text, Media, Project)
 - [ ] Phase 8: Social interactions (Follow, Likes, Comments)
