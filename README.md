@@ -169,6 +169,21 @@ alembic upgrade head --sql
 - **Rate Limiting:** Atomic Redis Lua counters (`rl:{scope}:{ip}`) on registration, verification, login, forgot-password, and reset-password, failing securely with HTTP `503` if Redis is unavailable.
 - **Endpoints (`/api/v1/auth`):** `POST /register`, `POST /verify-email`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /sessions`, `DELETE /sessions/{session_id}`, `POST /forgot-password`, `POST /reset-password`.
 
+### Developer Profile Management
+
+- **Models & Relationships:**
+  - `DeveloperProfile` (`developer_profiles`): 1:1 with `User` (`user_id` unique FK `ON DELETE CASCADE`), storing `full_name`, `headline`, `bio`, `avatar_url`, `location`, `github_url`, `linkedin_url`, `portfolio_url`, `website_url`.
+  - `Skill` & `UserSkill` (`skills`, `user_skills`): Normalized skill catalog (`normalized_name` unique) with per-user `SkillProficiency` (`BEGINNER`, `INTERMEDIATE`, `ADVANCED`, `EXPERT`) and unique `(user_id, skill_id)` constraint.
+  - `DeveloperExperience` (`developer_experiences`): Multi-entry work/open-source history with `EmploymentType`, date-range and `is_current` check constraints, ordered with current roles first.
+  - `DeveloperEducation` (`developer_educations`): Multi-entry education history with date-range check constraints.
+- **Profile Completion:** Dynamically computed in `ProfileService` across 8 criteria (`full_name`, `headline`, `bio`, `avatar_url`, `skills`, `github_or_portfolio_url`, `experience`, `education`) without storing stale percentages.
+- **Endpoints (`/api/v1/profiles`):**
+  - `GET /me`, `PUT /me` (private profile + completion)
+  - `GET /{username}` (public profile only; no email or auth metadata)
+  - `GET /me/skills`, `PUT /me/skills` (atomic skill replacement)
+  - `GET /me/experience`, `POST /me/experience`, `PUT /me/experience/{experience_id}`, `DELETE /me/experience/{experience_id}`
+  - `GET /me/education`, `POST /me/education`, `PUT /me/education/{education_id}`, `DELETE /me/education/{education_id}`
+
 ### API Documentation & Health Endpoints
 
 When `ENVIRONMENT` is not `production`:
@@ -189,7 +204,7 @@ Health probes:
 - [x] Phase 3: Backend foundation
 - [x] Phase 4: Database integration
 - [x] Phase 5: Authentication
-- [ ] Phase 6: Developer profiles
+- [x] Phase 6: Developer profiles
 - [ ] Phase 7: Posts (Text, Media, Project)
 - [ ] Phase 8: Social interactions (Follow, Likes, Comments)
 - [ ] Phase 9: Home feed
