@@ -80,6 +80,15 @@ class Settings(BaseSettings):
     REFRESH_COOKIE_SECURE: bool | None = None
     CSRF_COOKIE_NAME: str = "csrf_token"
 
+    # Email / SMTP
+    EMAIL_PROVIDER: Literal["dev", "smtp"] = "dev"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: SecretStr | None = None
+    SMTP_FROM_EMAIL: str = "noreply@devsocial.local"
+    SMTP_USE_TLS: bool = True
+
     # Rate Limiting
     TRUST_PROXY_HEADERS: bool = False
     RATE_LIMIT_REGISTER_LIMIT: int = Field(default=5, ge=1)
@@ -171,6 +180,9 @@ class Settings(BaseSettings):
 
         if self.STORAGE_PROVIDER == "s3" and not self.S3_BUCKET_NAME.strip():
             raise ValueError("S3_BUCKET_NAME is required when STORAGE_PROVIDER='s3'.")
+
+        if self.EMAIL_PROVIDER == "smtp" and not self.SMTP_HOST.strip():
+            raise ValueError("SMTP_HOST is required when EMAIL_PROVIDER='smtp'.")
 
         return self
 
