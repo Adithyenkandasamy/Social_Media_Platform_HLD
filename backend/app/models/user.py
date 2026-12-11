@@ -11,7 +11,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
+    from app.models.education import DeveloperEducation
+    from app.models.experience import DeveloperExperience
+    from app.models.profile import DeveloperProfile
     from app.models.refresh_session import RefreshSession
+    from app.models.skill import UserSkill
 
 
 class User(Base):
@@ -67,6 +71,23 @@ class User(Base):
     )
 
     refresh_sessions: Mapped[list["RefreshSession"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    profile: Mapped["DeveloperProfile | None"] = relationship(
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    skills: Mapped[list["UserSkill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    experiences: Mapped[list["DeveloperExperience"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    educations: Mapped[list["DeveloperEducation"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )
