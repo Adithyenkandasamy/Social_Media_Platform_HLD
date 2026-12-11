@@ -81,6 +81,17 @@ async def get_current_verified_user(
     return current_user
 
 
+async def get_optional_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_BEARER_SCHEME),
+    db_session: AsyncSession = Depends(get_db_session),
+) -> User | None:
+    """Return the authenticated User if a Bearer token is provided, else None."""
+    if credentials is None:
+        return None
+    return await get_current_user(request, credentials, db_session)
+
+
 def require_csrf_token(request: Request) -> None:
     """Enforce double-submit CSRF validation for cookie-authenticated endpoints."""
     settings: Settings = request.app.state.settings

@@ -184,6 +184,34 @@ alembic upgrade head --sql
   - `GET /me/experience`, `POST /me/experience`, `PUT /me/experience/{experience_id}`, `DELETE /me/experience/{experience_id}`
   - `GET /me/education`, `POST /me/education`, `PUT /me/education/{education_id}`, `DELETE /me/education/{education_id}`
 
+### Posts, Project Showcases & Media Storage
+
+- **Models & Relationships:**
+  - `Post` (`posts`): Supports `TEXT`, `MEDIA`, and `PROJECT` types, `DRAFT`/`PUBLISHED` status, and soft deletion (`deleted_at`).
+  - `PostMedia` (`post_media`): Stores object storage keys, `MediaType` (`IMAGE`), `mime_type`, `file_size`, `width`, `height`, `position`, and `alt_text` (no binary blobs in PostgreSQL).
+  - `ProjectDetails` (`project_details`) & `ProjectSkill` (`project_skills`): 1:1 project metadata on `PROJECT` posts reusing canonical `Skill` records.
+- **Storage & Media Security:**
+  - `StorageProvider` abstraction with `LocalStorageProvider` (development, strict path-traversal confinement) and `S3StorageProvider` (`aioboto3` + presigned URLs for production).
+  - Strict binary validation via magic-byte signatures + Pillow (`JPEG`, `PNG`, `WEBP` only; SVG rejected), configurable max file size (`10 MiB` default) and max dimensions (`4096x4096`), random UUID storage keys, and compensating storage cleanup if DB persistence fails.
+- **Endpoints (`/api/v1/posts` & `/api/v1/users`):**
+  - `POST /api/v1/posts/`, `POST /api/v1/posts/projects`
+  - `GET /api/v1/posts/{post_id}`, `PUT /api/v1/posts/{post_id}`, `DELETE /api/v1/posts/{post_id}`
+  - `POST /api/v1/posts/{post_id}/media`, `DELETE /api/v1/posts/{post_id}/media/{media_id}`
+  - `GET /api/v1/users/{username}/posts` (keyset cursor pagination)
+
+### Follow System & Social Graph
+
+- **Models & Constraints:**
+  - `User.is_private`: Controls public (`ACCEPTED` immediately) vs. private (`PENDING` request) follow behavior.
+  - `Follow` (`follows`): `follower_id`, `followed_id`, `status` (`PENDING`/`ACCEPTED`), `accepted_at`, unique `(follower_id, followed_id)`, check constraint `follower_id != followed_id`, and composite indexes on `(followed_id, status)` and `(follower_id, status)`.
+  - `Block` (`blocks`): `blocker_id`, `blocked_id`, unique `(blocker_id, blocked_id)`, check constraint `blocker_id != blocked_id`.
+- **Blocking & Concurrency:** Blocking atomically removes any follow/pending request in both directions and prevents future follows; unblocking does not restore prior follows. Accepting/rejecting pending requests uses atomic conditional `UPDATE`/`DELETE` (`WHERE status = 'PENDING'`) + row locking.
+- **Endpoints (`/api/v1`):**
+  - `POST /users/{username}/follow`, `DELETE /users/{username}/follow`
+  - `GET /follow-requests`, `POST /follow-requests/{request_id}/accept`, `POST /follow-requests/{request_id}/reject`
+  - `GET /users/{username}/followers`, `GET /users/{username}/following`, `GET /users/{username}/follow-status`
+  - `POST /users/{username}/block`, `DELETE /users/{username}/block`, `GET /users/me/blocks`
+
 ### API Documentation & Health Endpoints
 
 When `ENVIRONMENT` is not `production`:
@@ -205,7 +233,7 @@ Health probes:
 - [x] Phase 4: Database integration
 - [x] Phase 5: Authentication
 - [x] Phase 6: Developer profiles
-- [ ] Phase 7: Posts (Text, Media, Project)
+- [x] Phase 7: Posts (Text, Media, Project)
 - [ ] Phase 8: Social interactions (Follow, Likes, Comments)
 - [ ] Phase 9: Home feed
 - [ ] Phase 10: Remaining MVP modules

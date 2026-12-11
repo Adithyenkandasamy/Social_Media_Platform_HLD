@@ -13,9 +13,11 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.education import DeveloperEducation
     from app.models.experience import DeveloperExperience
+    from app.models.post import Post
     from app.models.profile import DeveloperProfile
     from app.models.refresh_session import RefreshSession
     from app.models.skill import UserSkill
+    from app.models.social import Block, Follow
 
 
 class User(Base):
@@ -56,6 +58,12 @@ class User(Base):
         server_default="true",
         nullable=False,
     )
+    is_private: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -89,5 +97,9 @@ class User(Base):
     )
     educations: Mapped[list["DeveloperEducation"]] = relationship(
         back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    posts: Mapped[list["Post"]] = relationship(
+        back_populates="author",
         cascade="all, delete-orphan",
     )

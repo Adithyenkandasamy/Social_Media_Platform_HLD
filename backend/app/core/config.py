@@ -90,6 +90,23 @@ class Settings(BaseSettings):
     RATE_LIMIT_RESET_PASSWORD_WINDOW: int = Field(default=300, ge=1)
     RATE_LIMIT_VERIFY_EMAIL_LIMIT: int = Field(default=10, ge=1)
     RATE_LIMIT_VERIFY_EMAIL_WINDOW: int = Field(default=300, ge=1)
+    RATE_LIMIT_MEDIA_UPLOAD_LIMIT: int = Field(default=20, ge=1)
+    RATE_LIMIT_MEDIA_UPLOAD_WINDOW: int = Field(default=300, ge=1)
+
+    # Object Storage & Media Limits
+    STORAGE_PROVIDER: Literal["local", "s3"] = "local"
+    LOCAL_STORAGE_PATH: str = "./storage"
+    LOCAL_STORAGE_BASE_URL: str = "http://localhost:8000/media"
+    S3_ENDPOINT_URL: str | None = None
+    S3_BUCKET_NAME: str = ""
+    S3_REGION: str = "us-east-1"
+    S3_ACCESS_KEY_ID: SecretStr | None = None
+    S3_SECRET_ACCESS_KEY: SecretStr | None = None
+    S3_PRESIGNED_URL_EXPIRE_SECONDS: int = Field(default=3600, ge=60, le=86400)
+    MEDIA_MAX_FILE_SIZE_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
+    MEDIA_MAX_IMAGE_WIDTH: int = Field(default=4096, ge=1)
+    MEDIA_MAX_IMAGE_HEIGHT: int = Field(default=4096, ge=1)
+    MEDIA_MAX_IMAGES_PER_POST: int = Field(default=10, ge=1, le=20)
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
@@ -142,6 +159,9 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "REDIS_URL or a non-placeholder REDIS_PASSWORD is required in production."
                 )
+
+        if self.STORAGE_PROVIDER == "s3" and not self.S3_BUCKET_NAME.strip():
+            raise ValueError("S3_BUCKET_NAME is required when STORAGE_PROVIDER='s3'.")
 
         return self
 
