@@ -18,15 +18,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml ./
-COPY requirements/ ./requirements/
+COPY pyproject.toml requirements.txt ./
 
 # -----------------------------------------------------------------------------
 # Development Stage
 # -----------------------------------------------------------------------------
 FROM base AS development
 
-RUN pip install --upgrade pip && pip install -r requirements/dev.txt
+RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
@@ -39,7 +38,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 # -----------------------------------------------------------------------------
 FROM base AS production
 
-RUN pip install --upgrade pip && pip install -r requirements/prod.txt
+RUN pip install --upgrade pip && pip install -r requirements.txt
 
 # Create non-root user for production runtime
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
