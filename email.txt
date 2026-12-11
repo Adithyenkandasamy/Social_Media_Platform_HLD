@@ -1,0 +1,3 @@
+Email: admin@devsocial.dev
+Username: admin
+Password: AdminPass123!
