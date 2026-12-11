@@ -16,6 +16,7 @@ from app.models.social import Block, Follow, FollowStatus
 from app.models.user import User
 from app.repositories.social_repository import BlockRepository, FollowRepository
 from app.repositories.user_repository import UserRepository
+from app.services.notification_service import NotificationService
 from app.schemas.social import (
     BlockedUsersListResponse,
     FollowRequestItem,
@@ -61,11 +62,18 @@ class SocialService:
         user_repo: UserRepository,
         follow_repo: FollowRepository,
         block_repo: BlockRepository,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db_session
         self._users = user_repo
         self._follows = follow_repo
         self._blocks = block_repo
+        self._notifications = notification_service or NotificationService(
+            db_session=db_session,
+            user_repo=user_repo,
+            follow_repo=follow_repo,
+            block_repo=block_repo,
+        )
 
     async def _get_active_target(self, username: str) -> User:
         user = await self._users.get_by_username(username.strip().lower())
@@ -96,8 +104,22 @@ class SocialService:
             status=status,
             accepted_at=accepted_at,
         )
+        if status == FollowStatus.ACCEPTED:
+            notified = await self._notifications.notify_follow(
+                actor=current_user,
+                recipient_id=target.id,
+                follow_id=follow.id,
+            )
+        else:
+            notified = await self._notifications.notify_follow_request(
+                actor=current_user,
+                recipient_id=target.id,
+                request_id=follow.id,
+            )
         await self._db.commit()
         await self._db.refresh(follow)
+        if notified is not None:
+            await self._notifications.invalidate_unread_cache({notified})
         return follow
 
     async def unfollow_user(self, *, current_user: User, target_username: str) -> None:
@@ -164,7 +186,14 @@ class SocialService:
         if not claimed:
             raise ConflictError("Follow request is no longer pending.")
 
+        notified = await self._notifications.notify_follow_accepted(
+            actor=current_user,
+            recipient_id=follow.follower_id,
+            follow_id=follow.id,
+        )
         await self._db.commit()
+        if notified is not None:
+            await self._notifications.invalidate_unread_cache({notified})
         updated = await self._follows.get_by_id(follow.id)
         assert updated is not None
         return updated

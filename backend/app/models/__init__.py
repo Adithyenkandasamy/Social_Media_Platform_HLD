@@ -4,6 +4,7 @@ from app.models.base import Base
 from app.models.education import DeveloperEducation
 from app.models.experience import DeveloperExperience, EmploymentType
 from app.models.interaction import Comment, PostLike
+from app.models.notification import Notification, NotificationType
 from app.models.post import (
     MediaType,
     Post,
@@ -15,6 +16,7 @@ from app.models.post import (
 )
 from app.models.profile import DeveloperProfile
 from app.models.refresh_session import RefreshSession
+from app.models.search import SearchHistory, SearchType
 from app.models.skill import Skill, SkillProficiency, UserSkill
 from app.models.social import Block, Follow, FollowStatus
 from app.models.user import User
@@ -30,6 +32,8 @@ __all__ = [
     "Follow",
     "FollowStatus",
     "MediaType",
+    "Notification",
+    "NotificationType",
     "Post",
     "PostLike",
     "PostMedia",
@@ -38,6 +42,8 @@ __all__ = [
     "ProjectDetails",
     "ProjectSkill",
     "RefreshSession",
+    "SearchHistory",
+    "SearchType",
     "Skill",
     "SkillProficiency",
     "User",

@@ -34,6 +34,14 @@ class UserRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_usernames(self, usernames: list[str]) -> list[User]:
+        """Batch-fetch active users by normalized usernames."""
+        if not usernames:
+            return []
+        stmt = select(User).where(User.username.in_(usernames), User.is_active.is_(True))
+        result = await self._session.execute(stmt)
+        return list(result.scalars().all())
+
     async def create(
         self,
         *,

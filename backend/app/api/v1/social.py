@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import (
@@ -22,6 +22,7 @@ from app.schemas.social import (
     FollowStatusResponse,
     SocialUserListResponse,
 )
+from app.services.notification_service import NotificationService
 from app.services.social_service import SocialService
 
 users_social_router = APIRouter(prefix="/users", tags=["social"])
@@ -29,14 +30,20 @@ follow_requests_router = APIRouter(prefix="/follow-requests", tags=["social"])
 
 
 def get_social_service(
+    request: Request,
     db_session: AsyncSession = Depends(get_db_session),
 ) -> SocialService:
-    """Wire SocialService with repositories."""
+    """Wire SocialService with repositories and notification service."""
+    redis_client = getattr(request.app.state, "redis_client", None)
     return SocialService(
         db_session=db_session,
         user_repo=UserRepository(db_session),
         follow_repo=FollowRepository(db_session),
         block_repo=BlockRepository(db_session),
+        notification_service=NotificationService(
+            db_session=db_session,
+            redis_client=redis_client,
+        ),
     )
 
 

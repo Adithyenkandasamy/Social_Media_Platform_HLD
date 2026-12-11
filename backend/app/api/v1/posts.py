@@ -23,6 +23,7 @@ from app.schemas.post import (
     PostUpdateRequest,
     ProjectPostCreateRequest,
 )
+from app.services.notification_service import NotificationService
 from app.services.post_service import PostService
 
 router = APIRouter(prefix="/posts", tags=["posts"])
@@ -36,6 +37,7 @@ def get_post_service(
 ) -> PostService:
     """Wire PostService with repositories, storage provider, and settings."""
     settings: Settings = request.app.state.settings
+    redis_client = getattr(request.app.state, "redis_client", None)
     return PostService(
         db_session=db_session,
         post_repo=PostRepository(db_session),
@@ -43,6 +45,10 @@ def get_post_service(
         skill_repo=SkillRepository(db_session),
         storage=storage,
         settings=settings,
+        notification_service=NotificationService(
+            db_session=db_session,
+            redis_client=redis_client,
+        ),
     )
 
 

@@ -26,6 +26,7 @@ from app.schemas.interaction import (
 )
 from app.schemas.social import SocialUserSummary
 from app.services.access import ensure_can_access_post
+from app.services.notification_service import NotificationService
 
 
 def _encode_cursor(created_at: datetime, record_id: uuid.UUID) -> str:
@@ -75,6 +76,7 @@ class InteractionService:
         comment_repo: CommentRepository,
         follow_repo: FollowRepository,
         block_repo: BlockRepository,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db_session
         self._posts = post_repo
@@ -82,6 +84,11 @@ class InteractionService:
         self._comments = comment_repo
         self._follows = follow_repo
         self._blocks = block_repo
+        self._notifications = notification_service or NotificationService(
+            db_session=db_session,
+            follow_repo=follow_repo,
+            block_repo=block_repo,
+        )
 
     async def like_post(
         self,
@@ -100,7 +107,14 @@ class InteractionService:
         )
 
         await self._likes.create_like(user_id=current_user.id, post_id=post_id)
+        notified = await self._notifications.notify_post_like(
+            actor=current_user,
+            post_owner_id=post.user_id,
+            post_id=post_id,
+        )
         await self._db.commit()
+        if notified is not None:
+            await self._notifications.invalidate_unread_cache({notified})
 
         counts = await self._likes.count_for_posts([post_id])
         return LikeStatusResponse(
@@ -191,6 +205,7 @@ class InteractionService:
             allow_draft_for_owner=False,
         )
 
+        parent: Comment | None = None
         if parent_id is not None:
             parent = await self._comments.get_by_id(parent_id, include_deleted=False)
             if parent is None:
@@ -206,7 +221,36 @@ class InteractionService:
             content=content,
             parent_id=parent_id,
         )
+        to_invalidate: set[uuid.UUID] = set()
+        if parent is not None:
+            reply_uid = await self._notifications.notify_comment_reply(
+                actor=current_user,
+                parent_author_id=parent.user_id,
+                comment_id=comment.id,
+            )
+            if reply_uid is not None:
+                to_invalidate.add(reply_uid)
+        else:
+            comment_uid = await self._notifications.notify_post_comment(
+                actor=current_user,
+                post_owner_id=post.user_id,
+                post_id=post_id,
+                comment_id=comment.id,
+            )
+            if comment_uid is not None:
+                to_invalidate.add(comment_uid)
+
+        mention_uids = await self._notifications.notify_mentions(
+            actor=current_user,
+            text=content,
+            post=post,
+            entity_type="comment",
+            entity_id=comment.id,
+        )
+        to_invalidate.update(mention_uids)
+
         await self._db.commit()
+        await self._notifications.invalidate_unread_cache(to_invalidate)
 
         loaded = await self._comments.get_by_id(comment.id)
         assert loaded is not None

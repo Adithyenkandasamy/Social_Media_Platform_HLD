@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import (
@@ -27,15 +27,18 @@ from app.schemas.interaction import (
     PostLikesListResponse,
 )
 from app.services.interaction_service import InteractionService
+from app.services.notification_service import NotificationService
 
 post_interactions_router = APIRouter(prefix="/posts", tags=["interactions"])
 comments_router = APIRouter(prefix="/comments", tags=["interactions"])
 
 
 def get_interaction_service(
+    request: Request,
     db_session: AsyncSession = Depends(get_db_session),
 ) -> InteractionService:
-    """Wire InteractionService with repositories."""
+    """Wire InteractionService with repositories and notification service."""
+    redis_client = getattr(request.app.state, "redis_client", None)
     return InteractionService(
         db_session=db_session,
         post_repo=PostRepository(db_session),
@@ -43,6 +46,10 @@ def get_interaction_service(
         comment_repo=CommentRepository(db_session),
         follow_repo=FollowRepository(db_session),
         block_repo=BlockRepository(db_session),
+        notification_service=NotificationService(
+            db_session=db_session,
+            redis_client=redis_client,
+        ),
     )
 
 

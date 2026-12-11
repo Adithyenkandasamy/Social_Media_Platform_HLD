@@ -42,6 +42,7 @@ from app.schemas.post import (
     ProjectTechnologyResponse,
 )
 from app.services.access import ensure_can_access_post, ensure_can_view_user_content
+from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ class PostService:
         comment_repo: CommentRepository | None = None,
         follow_repo: FollowRepository | None = None,
         block_repo: BlockRepository | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db_session
         self._posts = post_repo
@@ -87,6 +89,12 @@ class PostService:
         self._comments = comment_repo or CommentRepository(db_session)
         self._follows = follow_repo or FollowRepository(db_session)
         self._blocks = block_repo or BlockRepository(db_session)
+        self._notifications = notification_service or NotificationService(
+            db_session=db_session,
+            user_repo=user_repo,
+            follow_repo=self._follows,
+            block_repo=self._blocks,
+        )
 
     async def _resolve_skills(self, tech_names: list[str]) -> list[Skill]:
         skills: list[Skill] = []
@@ -210,9 +218,20 @@ class PostService:
         if payload.post_type == PostType.PROJECT and payload.project_details is not None:
             await self._attach_project_details(post.id, payload.project_details)
 
-        await self._db.commit()
+        await self._db.flush()
         loaded = await self._posts.get_by_id(post.id)
         assert loaded is not None
+        notified: set[uuid.UUID] = set()
+        if loaded.status == PostStatus.PUBLISHED:
+            notified = await self._notifications.notify_mentions(
+                actor=user,
+                text=loaded.content,
+                post=loaded,
+                entity_type="post",
+                entity_id=loaded.id,
+            )
+        await self._db.commit()
+        await self._notifications.invalidate_unread_cache(notified)
         return await self._to_post_response(loaded)
 
     async def create_project_post(

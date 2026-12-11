@@ -225,6 +225,31 @@ alembic upgrade head --sql
   - `POST /posts/{post_id}/comments`, `GET /posts/{post_id}/comments`
   - `PUT /comments/{comment_id}`, `DELETE /comments/{comment_id}`
 
+### Personalized Feed System
+
+- **Feed Types (`/api/v1/feed`):**
+  - `GET /feed/following`: Chronological posts from `ACCEPTED` follows + viewer's own published posts.
+  - `GET /feed/for-you`: Deterministic SQL-ranked discovery feed outside the user's following list (using configurable `FeedRankingWeights`: recency buckets, shared skills, post type bonus, likes, and comments) with keyset `(score, created_at, id)` pagination.
+  - `GET /feed/latest`: Chronological accessible published posts.
+  - `GET /feed/projects`: Published `PROJECT` posts with optional `?skill=<name>` filter.
+- **Indexes & Performance:** Composite indexes on `posts` (`ix_posts_feed_published_created`, `ix_posts_user_published_created`, `ix_posts_type_published_created`) via migration `0006_feed_indexes`, plus eager-loaded relationships and batch like/comment counts.
+
+### Search & Explore
+
+- **PostgreSQL Search & Indexes (`0007_search_explore`):** Uses PostgreSQL Full-Text Search (`to_tsvector`/`plainto_tsquery`) + `pg_trgm` GIN trigram indexes (`ix_users_username_trgm`, `ix_developer_profiles_full_name_trgm`, `ix_developer_profiles_fts`, `ix_skills_normalized_name_trgm`, `ix_posts_content_fts`, `ix_project_details_fts`).
+- **Services:** Dedicated `DeveloperSearchService`, `PostSearchService`, `ProjectSearchService`, `TechnologySearchService`, `SearchSuggestionService`, `SearchHistoryService`, and `ExploreService`.
+- **Search History:** Private `search_history` table capped at 50 entries per user (`POST/GET/DELETE /api/v1/search/history`).
+- **Endpoints (`/api/v1`):**
+  - `GET /search/developers`, `GET /search/posts`, `GET /search/projects`, `GET /search/technologies`, `GET /search/suggestions`
+  - `POST/GET/DELETE /search/history`
+  - `GET /explore/developers`, `GET /explore/posts`, `GET /explore/projects`
+
+### Notification System
+
+- **Model (`0008_notifications`):** `Notification` (`notifications`) supporting `FOLLOW`, `FOLLOW_REQUEST`, `FOLLOW_ACCEPTED`, `POST_LIKE`, `POST_COMMENT`, `COMMENT_REPLY`, and `MENTION`, indexed on `recipient_id`, `(recipient_id, created_at)`, `(recipient_id, is_read)`, and `notification_type`.
+- **Transaction Safety & Redis:** Notifications are flushed inside the triggering domain transaction (so failed likes/comments/follows never leave orphan notifications). Unread counts use Redis cache-aside (`cache:notif:unread:{user_id}`) with explicit invalidation on create, read, delete, and clear; PostgreSQL remains the source of truth.
+- **Endpoints (`/api/v1/notifications`):** `GET /`, `GET /unread-count`, `PATCH /read-all`, `PATCH /{notification_id}/read`, `DELETE /{notification_id}`, `DELETE /`.
+
 ### API Documentation & Health Endpoints
 
 When `ENVIRONMENT` is not `production`:
@@ -248,7 +273,7 @@ Health probes:
 - [x] Phase 6: Developer profiles
 - [x] Phase 7: Posts (Text, Media, Project)
 - [x] Phase 8: Social interactions (Follow, Likes, Comments)
-- [ ] Phase 9: Home feed
+- [x] Phase 9: Home feed
 - [ ] Phase 10: Remaining MVP modules
 - [ ] Phase 11: Frontend integration
 - [ ] Phase 12: Testing and optimization
