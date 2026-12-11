@@ -1,0 +1,17 @@
+# Start PostgreSQL, Redis, and Backend (build + detached)
+docker-compose up -d --build postgres redis backend
+
+# Run database migrations inside the running backend container
+docker-compose exec backend alembic upgrade head
+
+# Follow live backend logs
+docker-compose logs -f backend
+
+# Check container status and health
+docker-compose ps
+
+# Stop all running containers
+docker-compose stop
+
+# Stop and remove containers + network (keeps database/redis volumes)
+docker-compose down
