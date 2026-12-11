@@ -212,6 +212,19 @@ alembic upgrade head --sql
   - `GET /users/{username}/followers`, `GET /users/{username}/following`, `GET /users/{username}/follow-status`
   - `POST /users/{username}/block`, `DELETE /users/{username}/block`, `GET /users/me/blocks`
 
+### Likes & Comments
+
+- **Models:**
+  - `PostLike` (`post_likes`): Unique `(user_id, post_id)` constraint with indexes on `user_id` and `post_id`.
+  - `Comment` (`comments`): Self-referencing `parent_id` (enforcing single-level replies in service layer), soft deletion (`deleted_at`), and composite index `(post_id, parent_id, created_at)`. Deleted parent comments with active replies are returned as `[deleted]` placeholders to preserve thread integrity.
+- **Performance & Privacy:**
+  - `PostResponse` includes `like_count`, `comment_count`, and `is_liked` computed via batch SQL `GROUP BY` / `IN` queries (zero N+1 queries).
+  - Shared `ensure_can_access_post` / `ensure_can_view_user_content` helpers enforce `User.is_private` and bidirectional `Block` rules consistently across posts, likes, and comments.
+- **Endpoints (`/api/v1`):**
+  - `POST /posts/{post_id}/like`, `DELETE /posts/{post_id}/like`, `GET /posts/{post_id}/likes`
+  - `POST /posts/{post_id}/comments`, `GET /posts/{post_id}/comments`
+  - `PUT /comments/{comment_id}`, `DELETE /comments/{comment_id}`
+
 ### API Documentation & Health Endpoints
 
 When `ENVIRONMENT` is not `production`:
@@ -234,7 +247,7 @@ Health probes:
 - [x] Phase 5: Authentication
 - [x] Phase 6: Developer profiles
 - [x] Phase 7: Posts (Text, Media, Project)
-- [ ] Phase 8: Social interactions (Follow, Likes, Comments)
+- [x] Phase 8: Social interactions (Follow, Likes, Comments)
 - [ ] Phase 9: Home feed
 - [ ] Phase 10: Remaining MVP modules
 - [ ] Phase 11: Frontend integration

@@ -3,6 +3,7 @@
 from app.models.base import Base
 from app.models.education import DeveloperEducation
 from app.models.experience import DeveloperExperience, EmploymentType
+from app.models.interaction import Comment, PostLike
 from app.models.post import (
     MediaType,
     Post,
@@ -21,6 +22,7 @@ from app.models.user import User
 __all__ = [
     "Base",
     "Block",
+    "Comment",
     "DeveloperEducation",
     "DeveloperExperience",
     "DeveloperProfile",
@@ -29,6 +31,7 @@ __all__ = [
     "FollowStatus",
     "MediaType",
     "Post",
+    "PostLike",
     "PostMedia",
     "PostStatus",
     "PostType",

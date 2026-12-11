@@ -187,6 +187,9 @@ class PostResponse(BaseModel):
     author: PostAuthorPublic
     media: list[PostMediaResponse]
     project_details: ProjectDetailsResponse | None = None
+    like_count: int = 0
+    comment_count: int = 0
+    is_liked: bool = False
 
 
 class PostListResponse(BaseModel):

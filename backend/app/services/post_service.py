@@ -21,8 +21,13 @@ from app.infrastructure.storage import StorageProvider
 from app.models.post import MediaType, Post, PostStatus, PostType
 from app.models.skill import Skill
 from app.models.user import User
+from app.repositories.interaction_repository import (
+    CommentRepository,
+    PostLikeRepository,
+)
 from app.repositories.post_repository import PostRepository
 from app.repositories.profile_repository import SkillRepository
+from app.repositories.social_repository import BlockRepository, FollowRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.post import (
     PostAuthorPublic,
@@ -36,6 +41,7 @@ from app.schemas.post import (
     ProjectPostCreateRequest,
     ProjectTechnologyResponse,
 )
+from app.services.access import ensure_can_access_post, ensure_can_view_user_content
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +72,10 @@ class PostService:
         skill_repo: SkillRepository,
         storage: StorageProvider,
         settings: Settings,
+        like_repo: PostLikeRepository | None = None,
+        comment_repo: CommentRepository | None = None,
+        follow_repo: FollowRepository | None = None,
+        block_repo: BlockRepository | None = None,
     ) -> None:
         self._db = db_session
         self._posts = post_repo
@@ -73,6 +83,10 @@ class PostService:
         self._skills = skill_repo
         self._storage = storage
         self._settings = settings
+        self._likes = like_repo or PostLikeRepository(db_session)
+        self._comments = comment_repo or CommentRepository(db_session)
+        self._follows = follow_repo or FollowRepository(db_session)
+        self._blocks = block_repo or BlockRepository(db_session)
 
     async def _resolve_skills(self, tech_names: list[str]) -> list[Skill]:
         skills: list[Skill] = []
@@ -84,7 +98,14 @@ class PostService:
             skills.append(skill)
         return skills
 
-    async def _to_post_response(self, post: Post) -> PostResponse:
+    async def _to_post_response(
+        self,
+        post: Post,
+        *,
+        like_count: int = 0,
+        comment_count: int = 0,
+        is_liked: bool = False,
+    ) -> PostResponse:
         profile = post.author.profile
         author = PostAuthorPublic(
             id=post.author.id,
@@ -142,7 +163,36 @@ class PostService:
             author=author,
             media=media_responses,
             project_details=project_resp,
+            like_count=like_count,
+            comment_count=comment_count,
+            is_liked=is_liked,
         )
+
+    async def _to_post_responses_batch(
+        self,
+        posts: list[Post],
+        *,
+        viewer_id: uuid.UUID | None,
+    ) -> list[PostResponse]:
+        if not posts:
+            return []
+        post_ids = [p.id for p in posts]
+        like_counts = await self._likes.count_for_posts(post_ids)
+        comment_counts = await self._comments.count_for_posts(post_ids)
+        liked_ids = (
+            await self._likes.get_liked_post_ids(post_ids, viewer_id)
+            if viewer_id is not None
+            else set()
+        )
+        return [
+            await self._to_post_response(
+                post,
+                like_count=like_counts.get(post.id, 0),
+                comment_count=comment_counts.get(post.id, 0),
+                is_liked=post.id in liked_ids,
+            )
+            for post in posts
+        ]
 
     async def create_post(
         self,
@@ -209,11 +259,15 @@ class PostService:
     ) -> PostResponse:
         """Retrieve a published post (or draft if requested by its owner)."""
         post = await self._posts.get_by_id(post_id)
-        if post is None:
-            raise NotFoundError("Post not found.")
-        if post.status == PostStatus.DRAFT and post.user_id != viewer_id:
-            raise NotFoundError("Post not found.")
-        return await self._to_post_response(post)
+        accessible = await ensure_can_access_post(
+            post=post,
+            viewer_id=viewer_id,
+            follow_repo=self._follows,
+            block_repo=self._blocks,
+            allow_draft_for_owner=True,
+        )
+        items = await self._to_post_responses_batch([accessible], viewer_id=viewer_id)
+        return items[0]
 
     async def list_user_posts(
         self,
@@ -227,6 +281,13 @@ class PostService:
         user = await self._users.get_by_username(username.strip().lower())
         if user is None or not user.is_active:
             raise NotFoundError("User not found.")
+
+        await ensure_can_view_user_content(
+            owner=user,
+            viewer_id=viewer_id,
+            follow_repo=self._follows,
+            block_repo=self._blocks,
+        )
 
         cursor_created_at: datetime | None = None
         cursor_id: uuid.UUID | None = None
@@ -248,7 +309,7 @@ class PostService:
             if has_more and page_rows
             else None
         )
-        items = [await self._to_post_response(row) for row in page_rows]
+        items = await self._to_post_responses_batch(page_rows, viewer_id=viewer_id)
         return PostListResponse(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def update_post(
