@@ -49,12 +49,21 @@ export default function RegisterPage() {
         username: values.username.trim().toLowerCase(),
         password: values.password,
       });
-      toast({
-        title: 'Account created',
-        description: response.message || 'Check your email for a verification token.',
-        variant: 'success',
-      });
-      router.push('/verify-email');
+      if (response.user.is_verified) {
+        toast({
+          title: 'Account created',
+          description: 'Your account is ready. You can sign in now.',
+          variant: 'success',
+        });
+        router.push('/login');
+      } else {
+        toast({
+          title: 'Account created',
+          description: response.message || 'Check your email for a verification token.',
+          variant: 'success',
+        });
+        router.push('/verify-email');
+      }
     } catch {
       // Handled by registerMutation.error banner
     }

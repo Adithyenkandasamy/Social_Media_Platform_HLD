@@ -84,6 +84,12 @@ class AuthService:
             hashed_password=password_hash,
         )
 
+        if self._settings.AUTO_VERIFY_EMAIL and self._settings.ENVIRONMENT != "production":
+            await self._users.mark_verified(user)
+            await self._db.commit()
+            await self._db.refresh(user)
+            return user
+
         raw_token = generate_opaque_token()
         token_key = f"{_EMAIL_VERIFY_PREFIX}{hash_token(raw_token)}"
         try:

@@ -82,6 +82,7 @@ class Settings(BaseSettings):
 
     # Email / SMTP
     EMAIL_PROVIDER: Literal["dev", "smtp"] = "dev"
+    AUTO_VERIFY_EMAIL: bool = False
     SMTP_HOST: str = ""
     SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_USER: str = ""
@@ -152,6 +153,9 @@ class Settings(BaseSettings):
 
         if self.DEBUG:
             raise ValueError("DEBUG must be False in production.")
+
+        if self.AUTO_VERIFY_EMAIL:
+            raise ValueError("AUTO_VERIFY_EMAIL must be False in production.")
 
         if not self.CORS_ORIGINS or "*" in self.CORS_ORIGINS:
             raise ValueError("CORS_ORIGINS must not contain '*' or be empty in production.")
